@@ -106,6 +106,7 @@
     <string name="unknown_file_location">Unknown file location</string>
     <string name="overwrite_original">Overwrite original</string>
     <string name="error_saving_file">Could not overwrite the source file</string>
+    <string name="video_rotation_save_failed">Could not save the rotated video. This format may not be supported.</string>
     <string name="rotate_left">Rotate left</string>
     <string name="rotate_right">Rotate right</string>
     <string name="rotate_one_eighty">Rotate by 180º</string>

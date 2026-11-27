@@ -4,6 +4,17 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="AppCompatResource">
     <item
+        android:id="@+id/menu_save_as"
+        android:icon="@drawable/ic_check_vector"
+        android:title="@string/save_as"
+        android:visible="false"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/menu_rotate"
+        android:icon="@drawable/ic_rotate_right_vector"
+        android:title="@string/rotate"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/menu_change_orientation"
         android:title="@string/change_orientation"
         app:showAsAction="never">

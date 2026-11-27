@@ -116,6 +116,7 @@ import org.fossify.gallery.extensions.openEditor
 import org.fossify.gallery.extensions.openPath
 import org.fossify.gallery.extensions.restoreRecycleBinPath
 import org.fossify.gallery.extensions.saveRotatedImageToFile
+import org.fossify.gallery.extensions.saveRotatedVideoToFile
 import org.fossify.gallery.extensions.setAs
 import org.fossify.gallery.extensions.shareMediumPath
 import org.fossify.gallery.extensions.showFileOnMap
@@ -154,6 +155,7 @@ import org.fossify.gallery.helpers.IS_VIEW_INTENT
 import org.fossify.gallery.helpers.MAX_PRINT_SIDE_SIZE
 import org.fossify.gallery.helpers.PATH
 import org.fossify.gallery.helpers.PORTRAIT_PATH
+import org.fossify.gallery.helpers.RotationUtils
 import org.fossify.gallery.helpers.RECYCLE_BIN
 import org.fossify.gallery.helpers.ROTATE_BY_ASPECT_RATIO
 import org.fossify.gallery.helpers.ROTATE_BY_DEVICE_ROTATION
@@ -286,7 +288,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
 
         runOnUiThread {
-            val rotationDegrees = getCurrentPhotoFragment()?.mCurrentRotationDegrees ?: 0
+            val rotationDegrees = currentPendingRotationDegrees()
             binding.mediumViewerToolbar.menu.apply {
                 findItem(R.id.menu_show_on_map).isVisible = visibleBottomActions and BOTTOM_ACTION_SHOW_ON_MAP == 0
                 findItem(R.id.menu_slideshow).isVisible = visibleBottomActions and BOTTOM_ACTION_SLIDESHOW == 0
@@ -295,7 +297,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 findItem(R.id.menu_share).isVisible = visibleBottomActions and BOTTOM_ACTION_SHARE == 0
                 findItem(R.id.menu_edit).isVisible = visibleBottomActions and BOTTOM_ACTION_EDIT == 0 && !currentMedium.isSVG()
                 findItem(R.id.menu_rename).isVisible = visibleBottomActions and BOTTOM_ACTION_RENAME == 0 && !currentMedium.getIsInRecycleBin()
-                findItem(R.id.menu_rotate).isVisible = currentMedium.isImage() && visibleBottomActions and BOTTOM_ACTION_ROTATE == 0
+                findItem(R.id.menu_rotate).isVisible = isRotatableMedium(currentMedium) && visibleBottomActions and BOTTOM_ACTION_ROTATE == 0
                 findItem(R.id.menu_set_as).isVisible = visibleBottomActions and BOTTOM_ACTION_SET_AS == 0
                 findItem(R.id.menu_copy_to_clipboard).isVisible = currentMedium.isImage()
                 findItem(R.id.menu_copy_to).isVisible = visibleBottomActions and BOTTOM_ACTION_COPY == 0
@@ -361,9 +363,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 R.id.menu_edit -> openEditor(getCurrentPath())
                 R.id.menu_properties -> showProperties()
                 R.id.menu_show_on_map -> showFileOnMap(getCurrentPath())
-                R.id.menu_rotate_right -> rotateImage(90)
-                R.id.menu_rotate_left -> rotateImage(-90)
-                R.id.menu_rotate_one_eighty -> rotateImage(180)
+                R.id.menu_rotate -> rotateCurrentMedium(RotationUtils.DEGREES_90)
                 R.id.menu_add_to_favorites -> toggleFavorite()
                 R.id.menu_remove_from_favorites -> toggleFavorite()
                 R.id.menu_restore_file -> restoreFile()
@@ -371,7 +371,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 R.id.menu_force_landscape -> toggleOrientation(SCREEN_ORIENTATION_LANDSCAPE)
                 R.id.menu_force_landscape_reverse -> toggleOrientation(SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
                 R.id.menu_default_orientation -> toggleOrientation(SCREEN_ORIENTATION_UNSPECIFIED)
-                R.id.menu_save_as -> saveImageAs()
+                R.id.menu_save_as -> saveCurrentRotation()
                 R.id.menu_create_shortcut -> createShortcut()
                 R.id.menu_resize -> resizeImage()
                 R.id.menu_settings -> launchSettings()
@@ -816,21 +816,41 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         }
     }
 
-    private fun rotateImage(degrees: Int) {
+    private fun isRotatableMedium(medium: Medium?): Boolean {
+        return medium?.isImage() == true || medium?.isVideo() == true
+    }
+
+    private fun currentPendingRotationDegrees(): Int {
+        return getCurrentPhotoFragment()?.mCurrentRotationDegrees
+            ?: getCurrentVideoFragment()?.mCurrentRotationDegrees
+            ?: 0
+    }
+
+    private fun rotateCurrentMedium(degrees: Int) {
         val currentPath = getCurrentPath()
+        val medium = getCurrentMedium() ?: return
+        if (!isRotatableMedium(medium)) {
+            return
+        }
+
         if (needsStupidWritePermissions(currentPath)) {
             handleSAFDialog(currentPath) {
                 if (it) {
-                    rotateBy(degrees)
+                    applyRotation(degrees)
                 }
             }
         } else {
-            rotateBy(degrees)
+            applyRotation(degrees)
         }
     }
 
-    private fun rotateBy(degrees: Int) {
-        getCurrentPhotoFragment()?.rotateImageViewBy(degrees)
+    private fun applyRotation(degrees: Int) {
+        val medium = getCurrentMedium() ?: return
+        if (medium.isVideo()) {
+            getCurrentVideoFragment()?.rotateVideoViewBy(degrees)
+        } else {
+            getCurrentPhotoFragment()?.rotateImageViewBy(degrees)
+        }
         refreshMenuItems()
     }
 
@@ -849,6 +869,42 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             }
         } else {
             org.fossify.commons.R.drawable.ic_orientation_auto_vector
+        }
+    }
+
+    private fun saveCurrentRotation() {
+        if (getCurrentMedium()?.isVideo() == true) {
+            saveVideoAs()
+        } else {
+            saveImageAs()
+        }
+    }
+
+    private fun saveVideoAs() {
+        val currPath = getCurrentPath()
+        val addedDegrees = getCurrentVideoFragment()?.mCurrentRotationDegrees ?: 0
+        if (addedDegrees == 0) {
+            return
+        }
+
+        SaveAsDialog(this, currPath, false) {
+            val newPath = it
+            handleSAFDialog(it) { granted ->
+                if (!granted) {
+                    return@handleSAFDialog
+                }
+
+                toast(org.fossify.commons.R.string.saving)
+                ensureBackgroundThread {
+                    saveRotatedVideoToFile(currPath, newPath, addedDegrees, true) {
+                        runOnUiThread {
+                            toast(org.fossify.commons.R.string.file_saved)
+                            getCurrentVideoFragment()?.resetPendingRotation()
+                            refreshMenuItems()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -902,6 +958,8 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     }
 
     private fun getCurrentPhotoFragment() = getCurrentFragment() as? PhotoFragment
+
+    private fun getCurrentVideoFragment() = getCurrentFragment() as? VideoFragment
 
     private fun getPortraitPath() = intent.getStringExtra(PORTRAIT_PATH) ?: ""
 
@@ -969,10 +1027,10 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             checkDeleteConfirmation()
         }
 
-        binding.bottomActions.bottomRotate.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_ROTATE != 0 && getCurrentMedium()?.isImage() == true)
+        binding.bottomActions.bottomRotate.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_ROTATE != 0 && isRotatableMedium(getCurrentMedium()))
         binding.bottomActions.bottomRotate.setOnLongClickListener { toast(R.string.rotate); true }
         binding.bottomActions.bottomRotate.setOnClickListener {
-            rotateImage(90)
+            rotateCurrentMedium(RotationUtils.DEGREES_90)
         }
 
         binding.bottomActions.bottomProperties.applyColorFilter(Color.WHITE)
@@ -1064,7 +1122,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             if (medium.isHidden()) org.fossify.commons.R.drawable.ic_unhide_vector else org.fossify.commons.R.drawable.ic_hide_vector
         binding.bottomActions.bottomToggleFileVisibility.setImageResource(hideIcon)
 
-        binding.bottomActions.bottomRotate.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_ROTATE != 0 && getCurrentMedium()?.isImage() == true)
+        binding.bottomActions.bottomRotate.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_ROTATE != 0 && isRotatableMedium(getCurrentMedium()))
         binding.bottomActions.bottomChangeOrientation.setImageResource(getChangeOrientationIcon())
     }
 

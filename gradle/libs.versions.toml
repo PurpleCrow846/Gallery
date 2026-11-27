@@ -34,6 +34,7 @@ sanselan = "0.97-incubator"
 media3Exoplayer = "1.10.1"
 okhttp = "5.3.2"
 okio = "3.17.0"
+junit = "4.13.2"
 picasso = "2.71828"
 subsamplingScaleImageView = "d705c3c4ad"
 #build
@@ -69,6 +70,7 @@ gestureviews = { module = "org.fossify:gestureviews", version.ref = "gestureview
 androidphotofilters = { module = "com.github.naveensingh:androidphotofilters", version.ref = "androidphotofilters" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
+junit = { module = "junit:junit", version.ref = "junit" }
 sanselan = { module = "org.apache.sanselan:sanselan", version.ref = "sanselan" }
 apng = { module = "com.github.penfeizhou.android.animation:apng", version.ref = "animationAndroid" }
 awebp = { module = "com.github.penfeizhou.android.animation:awebp", version.ref = "animationAndroid" }

@@ -20,6 +20,7 @@ import android.os.Handler
 import android.util.DisplayMetrics
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
@@ -55,6 +56,7 @@ import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.fadeIn
 import org.fossify.commons.extensions.fadeOut
+import org.fossify.commons.extensions.needsStupidWritePermissions
 import org.fossify.commons.extensions.getColoredDrawableWithColor
 import org.fossify.commons.extensions.getFilenameFromUri
 import org.fossify.commons.extensions.getFormattedDuration
@@ -75,6 +77,13 @@ import org.fossify.gallery.extensions.getFriendlyMessage
 import org.fossify.gallery.extensions.hideSystemUI
 import org.fossify.gallery.extensions.openPath
 import org.fossify.gallery.extensions.shareMediumPath
+import org.fossify.commons.extensions.getPicturesDirectoryPath
+import org.fossify.commons.extensions.getRealPathFromURI
+import org.fossify.commons.extensions.internalStoragePath
+import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.gallery.dialogs.SaveAsDialog
+import org.fossify.gallery.extensions.saveRotatedVideoToFile
+import org.fossify.gallery.helpers.RotationUtils
 import org.fossify.gallery.extensions.showSystemUI
 import org.fossify.gallery.fragments.PlaybackSpeedFragment
 import org.fossify.gallery.helpers.DRAG_THRESHOLD
@@ -124,6 +133,7 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
     private var mUri: Uri? = null
     private var mExoPlayer: ExoPlayer? = null
     private var mVideoSize = Point(0, 0)
+    private var mCurrentRotationDegrees = 0
     private var mTimerHandler = Handler()
     private var mPlayWhenReadyHandler = Handler()
 
@@ -217,6 +227,8 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         updateMenuItemColors(binding.videoToolbar.menu, forceWhiteIcons = true)
         binding.videoToolbar.setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
+                R.id.menu_rotate -> rotateVideo(RotationUtils.DEGREES_90)
+                R.id.menu_save_as -> saveVideoAs()
                 R.id.menu_force_portrait -> toggleOrientation(SCREEN_ORIENTATION_PORTRAIT)
                 R.id.menu_force_landscape -> toggleOrientation(SCREEN_ORIENTATION_LANDSCAPE)
                 R.id.menu_force_landscape_reverse -> toggleOrientation(SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
@@ -230,6 +242,94 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
 
         binding.videoToolbar.setNavigationOnClickListener {
             finish()
+        }
+        refreshRotationMenu()
+    }
+
+    private fun refreshRotationMenu() {
+        binding.videoToolbar.menu.apply {
+            findItem(R.id.menu_save_as).isVisible = mCurrentRotationDegrees != 0
+            findItem(R.id.menu_rotate).setShowAsAction(
+                if (mCurrentRotationDegrees != 0) {
+                    MenuItem.SHOW_AS_ACTION_ALWAYS
+                } else {
+                    MenuItem.SHOW_AS_ACTION_IF_ROOM
+                }
+            )
+        }
+    }
+
+    private fun rotateVideo(degrees: Int) {
+        val path = defaultSavePath()
+        if (path.isEmpty()) {
+            applyVideoRotation(degrees)
+            return
+        }
+
+        if (needsStupidWritePermissions(path)) {
+            handleSAFDialog(path) {
+                if (it) {
+                    applyVideoRotation(degrees)
+                }
+            }
+        } else {
+            applyVideoRotation(degrees)
+        }
+    }
+
+    private fun applyVideoRotation(degrees: Int) {
+        mCurrentRotationDegrees = RotationUtils.combinedRotation(mCurrentRotationDegrees, degrees)
+        binding.videoSurface.rotation = mCurrentRotationDegrees.toFloat()
+        setVideoSize()
+        binding.videoSurfaceFrame.controller.resetState()
+        refreshRotationMenu()
+    }
+
+    private fun resetPendingRotation() {
+        mCurrentRotationDegrees = 0
+        binding.videoSurface.rotation = 0f
+        setVideoSize()
+        binding.videoSurfaceFrame.controller.resetState()
+        refreshRotationMenu()
+    }
+
+    private fun defaultSavePath(): String {
+        val uri = mUri ?: return ""
+        if (uri.scheme == "file" && !uri.path.isNullOrEmpty()) {
+            return uri.path!!
+        }
+
+        val resolved = getRealPathFromURI(uri)
+        if (!resolved.isNullOrEmpty()) {
+            return resolved
+        }
+
+        return "${getPicturesDirectoryPath(internalStoragePath)}/${getFilenameFromUri(uri)}"
+    }
+
+    private fun saveVideoAs() {
+        val currPath = defaultSavePath()
+        if (currPath.isEmpty() || mCurrentRotationDegrees == 0) {
+            return
+        }
+
+        SaveAsDialog(this, currPath, false) { newPath ->
+            handleSAFDialog(newPath) { granted ->
+                if (!granted) {
+                    return@handleSAFDialog
+                }
+
+                val addedDegrees = mCurrentRotationDegrees
+                toast(org.fossify.commons.R.string.saving)
+                ensureBackgroundThread {
+                    saveRotatedVideoToFile(currPath, newPath, addedDegrees, true) {
+                        runOnUiThread {
+                            toast(org.fossify.commons.R.string.file_saved)
+                            resetPendingRotation()
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -598,7 +698,10 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
     }
 
     private fun setVideoSize() {
-        val videoProportion = mVideoSize.x.toFloat() / mVideoSize.y.toFloat()
+        if (mVideoSize.x <= 0 || mVideoSize.y <= 0) {
+            return
+        }
+
         val display = windowManager.defaultDisplay
         val screenWidth: Int
         val screenHeight: Int
@@ -608,17 +711,16 @@ open class VideoPlayerActivity : BaseViewerActivity(), SeekBar.OnSeekBarChangeLi
         screenWidth = realMetrics.widthPixels
         screenHeight = realMetrics.heightPixels
 
-        val screenProportion = screenWidth.toFloat() / screenHeight.toFloat()
-
-        binding.videoSurface.layoutParams.apply {
-            if (videoProportion > screenProportion) {
-                width = screenWidth
-                height = (screenWidth.toFloat() / videoProportion).toInt()
-            } else {
-                width = (videoProportion * screenHeight.toFloat()).toInt()
-                height = screenHeight
-            }
-            binding.videoSurface.layoutParams = this
+        val (fittedWidth, fittedHeight) = RotationUtils.fittedVideoLayoutSize(
+            videoWidth = mVideoSize.x,
+            videoHeight = mVideoSize.y,
+            screenWidth = screenWidth,
+            screenHeight = screenHeight,
+            rotationDegrees = mCurrentRotationDegrees
+        )
+        binding.videoSurface.layoutParams = binding.videoSurface.layoutParams.apply {
+            width = fittedWidth
+            height = fittedHeight
         }
 
         val multiplier = if (screenWidth > screenHeight) 0.5 else 0.8

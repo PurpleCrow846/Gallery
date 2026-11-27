@@ -83,6 +83,7 @@ import org.fossify.gallery.helpers.EXOPLAYER_MAX_BUFFER_MS
 import org.fossify.gallery.helpers.EXOPLAYER_MIN_BUFFER_MS
 import org.fossify.gallery.helpers.FAST_FORWARD_VIDEO_MS
 import org.fossify.gallery.helpers.MEDIUM
+import org.fossify.gallery.helpers.RotationUtils
 import org.fossify.gallery.helpers.SHOULD_INIT_FRAGMENT
 import org.fossify.gallery.interfaces.PlaybackSpeedListener
 import org.fossify.gallery.models.Medium
@@ -91,6 +92,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.text.DecimalFormat
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
     SeekBar.OnSeekBarChangeListener, PlaybackSpeedListener {
@@ -117,6 +120,7 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
     private var mPositionWhenInit = 0L
     private var mPositionAtPause = 0L
     var mIsPlaying = false
+    var mCurrentRotationDegrees = 0
 
     private var mExoPlayer: ExoPlayer? = null
     private var mVideoSize = Point(1, 1)
@@ -953,30 +957,63 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
         mExoPlayer?.setVideoSurface(Surface(mTextureView.surfaceTexture))
     }
 
+    fun rotateVideoViewBy(degrees: Int) {
+        mCurrentRotationDegrees = RotationUtils.combinedRotation(mCurrentRotationDegrees, degrees)
+        applyPendingRotation()
+    }
+
+    fun resetPendingRotation() {
+        mCurrentRotationDegrees = 0
+        applyPendingRotation()
+    }
+
+    private fun applyPendingRotation() {
+        if (!this::mTextureView.isInitialized) {
+            return
+        }
+
+        mTextureView.rotation = mCurrentRotationDegrees.toFloat()
+        setVideoSize()
+        if (this::binding.isInitialized) {
+            binding.videoSurfaceFrame.controller.resetState()
+            applyPreviewRotation()
+        }
+    }
+
+    private fun applyPreviewRotation() {
+        val preview = binding.videoPreview
+        preview.rotation = mCurrentRotationDegrees.toFloat()
+        if (RotationUtils.shouldSwapAspectRatio(mCurrentRotationDegrees) && preview.width > 0 && preview.height > 0) {
+            val scale = min(preview.width, preview.height).toFloat() / max(preview.width, preview.height).toFloat()
+            preview.scaleX = scale
+            preview.scaleY = scale
+        } else {
+            preview.scaleX = 1f
+            preview.scaleY = 1f
+        }
+    }
+
     private fun setVideoSize() {
-        if (activity == null || mConfig.gestureVideoPlayer) return
+        if (activity == null || mConfig.gestureVideoPlayer) {
+            return
+        }
+        if (!this::mTextureView.isInitialized || mVideoSize.x <= 0 || mVideoSize.y <= 0) {
+            return
+        }
 
-        val videoProportion = mVideoSize.x.toFloat() / mVideoSize.y.toFloat()
         val display = requireActivity().windowManager.defaultDisplay
-        val screenWidth: Int
-        val screenHeight: Int
-
         val realMetrics = DisplayMetrics()
         display.getRealMetrics(realMetrics)
-        screenWidth = realMetrics.widthPixels
-        screenHeight = realMetrics.heightPixels
-
-        val screenProportion = screenWidth.toFloat() / screenHeight.toFloat()
-
-        mTextureView.layoutParams.apply {
-            if (videoProportion > screenProportion) {
-                width = screenWidth
-                height = (screenWidth.toFloat() / videoProportion).toInt()
-            } else {
-                width = (videoProportion * screenHeight.toFloat()).toInt()
-                height = screenHeight
-            }
-            mTextureView.layoutParams = this
+        val (width, height) = RotationUtils.fittedVideoLayoutSize(
+            videoWidth = mVideoSize.x,
+            videoHeight = mVideoSize.y,
+            screenWidth = realMetrics.widthPixels,
+            screenHeight = realMetrics.heightPixels,
+            rotationDegrees = mCurrentRotationDegrees
+        )
+        mTextureView.layoutParams = mTextureView.layoutParams.apply {
+            this.width = width
+            this.height = height
         }
     }
 
