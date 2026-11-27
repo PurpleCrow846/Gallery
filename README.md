@@ -1,3 +1,6 @@
+> **Unofficial Fork Notice:** This is an unofficial fork of [Fossify Gallery](https://github.com/FossifyOrg/Gallery) by [Fossify](https://www.fossify.org), licensed under GPLv3. All credit for the original app goes to Fossify and its contributors.  
+> **Modifications (Nov 27, 2026, PurpleCrow):** Changed the toolbar Rotate button to rotate 90° right in one tap (no dropdown) and added the same one-tap 90° right rotation with lossless MP4/MOV/M4V/3GP Save as for videos.
+
 # Fossify Gallery
 
 <img alt="Logo" src="graphics/icon.webp" width="120" />
