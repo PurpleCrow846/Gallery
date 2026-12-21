@@ -107,6 +107,14 @@
     <string name="overwrite_original">Overwrite original</string>
     <string name="error_saving_file">Could not overwrite the source file</string>
     <string name="video_rotation_save_failed">Could not save the rotated video. This format may not be supported.</string>
+    <string name="trim_video">Trim video</string>
+    <string name="play_pause">Play or pause</string>
+    <string name="trim_start">Start</string>
+    <string name="trim_end">End</string>
+    <string name="trim_duration">Duration</string>
+    <string name="trimming_video">Trimming video…</string>
+    <string name="video_trim_save_failed">Could not save the trimmed video. This format may not be supported.</string>
+    <string name="video_trim_load_failed">Could not load video for trimming.</string>
     <string name="rotate_left">Rotate left</string>
     <string name="rotate_right">Rotate right</string>
     <string name="rotate_one_eighty">Rotate by 180º</string>

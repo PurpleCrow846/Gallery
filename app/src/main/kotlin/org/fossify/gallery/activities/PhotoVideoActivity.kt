@@ -385,7 +385,7 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
         }
 
         val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
-        binding.bottomActions.bottomEdit.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_EDIT != 0 && mMedium?.isImage() == true)
+        binding.bottomActions.bottomEdit.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_EDIT != 0 && (mMedium?.isImage() == true || mMedium?.isVideo() == true))
         binding.bottomActions.bottomEdit.setOnClickListener {
             if (mUri != null && binding.bottomActions.root.alpha == 1f) {
                 openEditor(mUri!!.toString())

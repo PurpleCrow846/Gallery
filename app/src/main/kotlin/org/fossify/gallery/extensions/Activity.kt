@@ -40,6 +40,8 @@ import org.fossify.gallery.activities.MediaActivity
 import org.fossify.gallery.activities.SettingsActivity
 import org.fossify.gallery.activities.SimpleActivity
 import org.fossify.gallery.activities.VideoPlayerActivity
+import org.fossify.commons.extensions.isVideoFast
+import org.fossify.gallery.activities.VideoTrimActivity
 import org.fossify.gallery.dialogs.AllFilesPermissionDialog
 import org.fossify.gallery.dialogs.PickDirectoryDialog
 import org.fossify.gallery.dialogs.ResizeMultipleImagesDialog
@@ -98,6 +100,15 @@ fun Activity.launchGesturePlayer(path: String, extras: HashMap<String, Boolean> 
 
 fun Activity.openEditor(path: String, forceChooser: Boolean = false) {
     val newPath = path.removePrefix("file://")
+    val isVideo = newPath.isVideoFast() || (newPath.startsWith("content://") &&
+        contentResolver.getType(newPath.toUri())?.startsWith("video/") == true)
+    if (!forceChooser && isVideo) {
+        Intent(this, VideoTrimActivity::class.java).apply {
+            putExtra(REAL_FILE_PATH, newPath)
+            startActivity(this)
+        }
+        return
+    }
     openEditorIntent(newPath, forceChooser, BuildConfig.APPLICATION_ID)
 }
 

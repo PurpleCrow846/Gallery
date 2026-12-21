@@ -259,6 +259,12 @@
         </activity>
 
         <activity
+            android:name="org.fossify.gallery.activities.VideoTrimActivity"
+            android:configChanges="orientation|screenSize"
+            android:exported="false"
+            android:label="@string/trim_video" />
+
+        <activity
             android:name=".activities.SetWallpaperActivity"
             android:configChanges="orientation"
             android:exported="true"
