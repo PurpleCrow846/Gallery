@@ -1,6 +1,7 @@
 > **Unofficial Fork Notice:** This is an unofficial fork of [Fossify Gallery](https://github.com/FossifyOrg/Gallery) by [Fossify](https://www.fossify.org), licensed under GPLv3. All credit for the original app goes to Fossify and its contributors.  
 > **Modifications (Nov 27, 2026, PurpleCrow):** Changed the toolbar Rotate button to rotate 90° right in one tap (no dropdown) and added the same one-tap 90° right rotation with lossless MP4/MOV/M4V/3GP Save as for videos.  
 > **Modifications (Dec 20, 2026, PurpleCrow):** Added built-in lossless video trimming when tapping Edit on a video (filmstrip timeline with draggable start/end handles, looped preview playback, Save as copy / Overwrite original, and "Edit with…" handoff to external editors).
+> **Modifications (Dec 25, 2026, PurpleCrow):** Added opt-in `RELEASE_APP_ID_SUFFIX` Gradle property support for publishing R8-optimized, non-debuggable release APKs, and changed the debug build's launcher name from `Gallery_debug` to `Gallery`.
 
 # Fossify Gallery
 
